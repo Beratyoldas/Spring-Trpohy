@@ -2,8 +2,9 @@
 // Yelken fiziğini bilmez, sadece iletir: simülatör/gerçek yarışçı
 // (rol=simulator) ingest bağlantısından gelen "parkur"/"pozisyonlar"
 // mesajlarını izleyicilere (rol=izleyici) yayınlar.
-// Yeni izleyiciye bağlanır bağlanmaz son bilinen "parkur" ve "pozisyonlar"
+// Yeni izleyiciye bağlanır bağlanmaz son "parkur" ve her teknenin son konumu
 // gönderilir (izleyici bir sonraki tiki beklemeden sahneyi kurabilsin).
+// Bir "pozisyonlar" mesajı filonun yalnız bir kısmını taşıyabilir (telefonlar).
 // İzleme ekranı tek adrestir: http://localhost:3000 → web/index.html
 //
 // Yetki: ingest bağlantısı ve /api/* korumalı (Bearer token), izleyici
@@ -14,6 +15,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import express from 'express';
 import { WebSocketServer } from 'ws';
 import { saglikKontrol, sorgu } from './db.js';
+import { filoDurumuOlustur } from './filo-durumu.js';
 import { istektenKimlik, gerekliRol } from './kimlik.js';
 import { yaziciOlustur } from './pozisyon.js';
 
@@ -33,7 +35,8 @@ function elSikismayiReddet(socket, kod, mesaj) {
   socket.destroy();
 }
 
-export function baslat(port = Number(process.env.PORT) || 3000) {
+// sessizTekneMs yalnız testte kısaltılır (30 sn beklememek için)
+export function baslat(port = Number(process.env.PORT) || 3000, { sessizTekneMs } = {}) {
   const app = express();
   // Sunucu DB olmadan da ayağa kalkar ve canlı yayını sürdürür; sağlık ucu
   // sadece durumu bildirir (DB yoksa 503 ile "hata").
@@ -111,7 +114,7 @@ export function baslat(port = Number(process.env.PORT) || 3000) {
   });
 
   let sonParkur = null;
-  let sonPozisyonlar = null;
+  const filo = filoDurumuOlustur(sessizTekneMs);
   const izleyiciler = new Set();
 
   function yayinla(mesaj) {
@@ -138,7 +141,7 @@ export function baslat(port = Number(process.env.PORT) || 3000) {
           return;
         }
         if (mesaj.type === 'parkur') sonParkur = mesaj;
-        if (mesaj.type === 'pozisyonlar') sonPozisyonlar = mesaj;
+        if (mesaj.type === 'pozisyonlar') filo.guncelle(mesaj);
         if (mesaj.type === 'parkur' || mesaj.type === 'pozisyonlar') yayinla(mesaj);
         // Yayın ÖNCE, arşiv SONRA ve beklemeden: DB yavaşlasa da (ya da ölse de)
         // canlı izleyiciler tek tik gecikmez. yaz() fırlatmaz.
@@ -149,7 +152,8 @@ export function baslat(port = Number(process.env.PORT) || 3000) {
       izleyiciler.add(ws);
       console.log(`[backend] izleyici bağlandı (toplam ${izleyiciler.size})`);
       if (sonParkur) ws.send(JSON.stringify(sonParkur));
-      if (sonPozisyonlar) ws.send(JSON.stringify(sonPozisyonlar));
+      const anlik = filo.anlikMesaj();
+      if (anlik) ws.send(JSON.stringify(anlik));
       ws.on('close', () => {
         izleyiciler.delete(ws);
         console.log(`[backend] izleyici ayrıldı (toplam ${izleyiciler.size})`);

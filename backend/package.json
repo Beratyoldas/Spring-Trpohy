@@ -4,7 +4,8 @@
   "description": "",
   "main": "sunucu.js",
   "scripts": {
-    "test": "node test-kimlik.js && node test-pozisyon.js",
+    "test": "node test-kimlik.js && node test-filo.js && node test-pozisyon.js",
+    "test-filo": "node test-filo.js",
     "test-pozisyon": "node test-pozisyon.js",
     "start": "node sunucu.js",
     "migrate": "node migrate.js",
