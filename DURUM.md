@@ -1,6 +1,6 @@
 # SPRING TROPHY CANLI TAKİP PROJESİ — DURUM
-Son güncelleme: 27 Temmuz 2026 (v7 — M3 tamamlandı: PostgreSQL, şema v1, token
-koruması ve pozisyon geçmişinin DB'ye yazılması)
+Son güncelleme: 25 Aralık 2026 (v8 — M3-5…M3-7: birden çok telefon aynı anda
+yayın yapabiliyor, yayıncı sayfası depoda)
 Bu dosya projenin tek gerçek kaynağıdır. Her önemli karardan sonra güncellenir,
 Claude projesinin bilgi alanına yüklenir ve repo kökünde tutulur.
 
@@ -75,6 +75,14 @@ Vizyon dokümanı: docs/Spring_Trophy_Proje_Tanitim_Dosyasi.docx
   3. ayak animasyon/kamera/replay → 4. ayak (Boğaz Yarışı) tam yayın + embed.
 
 ## ALINAN KARARLAR
+- [25.12.2026] "pozisyonlar" MESAJI KISMİ OLABİLİR: JSON formatı aynı, ama bir
+  mesaj filonun tamamını taşımak zorunda değil (her telefon yalnız kendi
+  teknesini yollar). Tekne "mesajda yok" diye değil, 30 sn haber gelmeyince
+  düşer; izleyicinin kendi kopukluğu sayılmaz. Sınır iki yerde aynı tutulur:
+  web/app.js ve backend/filo-durumu.js → SESSIZ_TEKNE_MS. Elenen seçenek:
+  backend'in 2 sn'de bir birleştirip yayınlaması (yayına gecikme ekler).
+- [25.12.2026] Yayıncı sayfasında yarış ID alanı YOK: yarış, token'ın kulübünden
+  bulunur. Deneme yayınları da kulübün aktif yarışına kaydedilir.
 - [27.07.2026] MİLESTONE NUMARALANDIRMASI DÜZELTİLDİ: v6'da "M3 = mobil
   iskelet, M4 = PostgreSQL" yazıyordu; kod deposunda PostgreSQL işi **M3**
   etiketiyle yapıldı (M3-1 … M3-4). Tek gerçek kaynak commit geçmişidir:
@@ -134,7 +142,8 @@ Vizyon dokümanı: docs/Spring_Trophy_Proje_Tanitim_Dosyasi.docx
 
 ## YAZILIM DURUMU
 - Tamamlandı: M0 (repo iskeleti), M1 (simülatör + backend), M2 (web 2D canlı
-  izleme — 7 adım), M3 (PostgreSQL + kalıcılık + multi-tenant — 4 adım).
+  izleme — 7 adım), M3 (PostgreSQL + kalıcılık + multi-tenant — 4 adım),
+  M3-5…M3-7 (çoklu yayıncı düzeltmeleri + telefon yayıncı sayfası).
 - M3'te ne var (çalışır durumda, `docker compose up -d` ile DB ayakta):
   - M3-1 backend/db.js: tek pg havuzu, TEMBEL kurulur, `havuz.on('error')`
     ile DB koparsa süreç çökmez. DB kapalıyken backend AYAKTA kalır ve M2
@@ -177,9 +186,10 @@ Vizyon dokümanı: docs/Spring_Trophy_Proje_Tanitim_Dosyasi.docx
   şart. Kalan risk: token WS adresinde ?token= ile de taşınabiliyor (tarayıcı
   WS'i özel başlık gönderemediği için); pilot seviyesinde kabul edildi, sonra
   kısa ömürlü token'a taşınacak.
-- COMMIT EDİLMEMİŞ: web/yayinci.html (telefonun GPS'ini ingest bağlantısıyla
-  akıtan tek dosyalık yayıncı sayfası) çalışma kopyasında duruyor, henüz
-  depoya girmedi — ayrı adım olarak ele alınacak.
+- web/yayinci.html (M3-7): telefonun GPS'ini ingest bağlantısıyla akıtan tek
+  dosyalık yayıncı sayfası; adres: /yayinci.html. İki yayıncıyla tarayıcıda
+  denendi (GPS taklit edildi). GERÇEK TELEFONLA HENÜZ DENENMEDİ: https şart,
+  bunun için geçici tünel gerekiyor.
 
 ## FİZİKSEL DURUM
 - Henüz başlanmadı. Sıradaki: tracker karşılaştırma raporu (Faz 2 hazırlığı).
@@ -209,7 +219,7 @@ Vizyon dokümanı: docs/Spring_Trophy_Proje_Tanitim_Dosyasi.docx
 - Yönetim: bu Claude.ai projesi. Yazılım: Claude Code (CLAUDE.md + DURUM.md).
 - Her Claude Code oturumu sonunda DURUM.md güncellenir ve Claude.ai proje
   bilgisine yeniden yüklenir.
-- NOT: Bu v7 hem Claude.ai proje bilgisine hem repo köküne konulmalı
+- NOT: Bu v8 hem Claude.ai proje bilgisine hem repo köküne konulmalı
   (eski sürüm silinerek).
 
 ## NASIL ÇALIŞTIRILIR (M3 sonu)
@@ -228,4 +238,6 @@ cd sim && npm start          # 40 tekne, 2 sn'de bir pozisyon
 Geçmiş yazılıyor mu: `cd backend && npm run pozisyon-oku`
 Testler: `cd sim && npm test`, `cd backend && npm test`,
 `cd backend && npm run yuk-testi`, `cd web && npm test`
-— 27.07.2026 itibarıyla dördü de yeşil.
+— 25.12.2026 itibarıyla dördü de yeşil.
+Docker açılmazsa: normal bir terminalden `docker desktop start` ("factory reset"
+SEÇME, veritabanını siler).
