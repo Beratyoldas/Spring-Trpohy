@@ -1,0 +1,411 @@
+<!doctype html>
+<!-- Spring Trophy telefon yayıncı sayfası: telefonun GPS'ini backend'e ingest
+     bağlantısıyla akıtır. Tek dosya, build aracı ve bağımlılık yok.
+     Uygulama kurulumu gerekmez; tarayıcıdan açılır.
+     Adres: https://<tunel>/yayinci.html -->
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Spring Trophy — Yayıncı</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1 L18.5 21 L12 16.6 L5.5 21 Z' fill='%2335c3f0'/%3E%3C/svg%3E" />
+  <style>
+    /* İzleme ekranıyla aynı tasarım değişkenleri (web/index.html) */
+    :root {
+      --zemin: #0a0f14;
+      --panel: #0d141c;
+      --panel-kenar: rgba(255, 255, 255, 0.08);
+      --metin: #e8eef5;
+      --metin-soluk: #8fa0b3;
+      --vurgu: #35c3f0;
+      --canli: #22c55e;
+      --bekliyor: #f59e0b;
+      --hata: #ef4444;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { min-height: 100%; }
+    body {
+      margin: 0;
+      padding: 20px 16px calc(24px + env(safe-area-inset-bottom));
+      background: var(--zemin);
+      color: var(--metin);
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+    }
+    .altbaslik {
+      margin: 2px 0 20px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.18em;
+      color: var(--metin-soluk);
+      text-transform: uppercase;
+    }
+
+    .kart {
+      background: var(--panel);
+      border: 1px solid var(--panel-kenar);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: var(--metin-soluk);
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+    input {
+      width: 100%;
+      /* Dokunma hedefi >=44pt; 16px yazı iOS'ta otomatik yakınlaştırmayı önler */
+      min-height: 48px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      font-size: 16px;
+      font-family: inherit;
+      color: var(--metin);
+      background: #111b25;
+      border: 1px solid var(--panel-kenar);
+      border-radius: 10px;
+    }
+    input:focus { outline: 2px solid var(--vurgu); outline-offset: 1px; }
+    input:disabled { opacity: 0.5; }
+
+    button {
+      width: 100%;
+      min-height: 52px;
+      font-size: 16px;
+      font-weight: 700;
+      font-family: inherit;
+      letter-spacing: 0.04em;
+      color: #04121a;
+      background: var(--vurgu);
+      border: 0;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    button.durdur { background: var(--hata); color: #fff; }
+    button:disabled { opacity: 0.5; cursor: default; }
+
+    .ipucu {
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--metin-soluk);
+      margin: -6px 0 14px;
+    }
+
+    /* Durum satırı */
+    .durum {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .nokta {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--metin-soluk);
+      flex: none;
+    }
+    .nokta.canli { background: var(--canli); }
+    .nokta.bekliyor { background: var(--bekliyor); }
+    .nokta.hata { background: var(--hata); }
+
+    .olcumler {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .olcum {
+      background: #111b25;
+      border: 1px solid var(--panel-kenar);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .olcum span {
+      display: block;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: var(--metin-soluk);
+      text-transform: uppercase;
+    }
+    .olcum strong {
+      font-size: 17px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .uyari {
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--bekliyor);
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .gizli { display: none; }
+  </style>
+</head>
+<body>
+  <h1>SPRING TROPHY</h1>
+  <p class="altbaslik">Yayıncı — Telefon GPS</p>
+
+  <form id="form" class="kart">
+    <label for="tekneId">Tekne No</label>
+    <input id="tekneId" name="tekneId" placeholder="örn. TR-001" autocomplete="off"
+           autocapitalize="characters" spellcheck="false" required />
+
+    <label for="token">Ingest Token</label>
+    <input id="token" name="token" type="password" autocomplete="off"
+           spellcheck="false" placeholder="npm run token-olustur ile üretilir" required />
+
+    <p class="ipucu">
+      Konumlar canlı yayınlanır ve kulübün aktif yarışına kaydedilir.
+      Her telefon kendi tekne numarasını yazmalı.
+    </p>
+
+    <button type="submit" id="baslatDugmesi">YAYINI BAŞLAT</button>
+  </form>
+
+  <div id="durumKarti" class="kart gizli">
+    <div class="durum">
+      <i class="nokta" id="baglantiNoktasi"></i>
+      <span id="baglantiMetni">Bağlanıyor…</span>
+    </div>
+    <div class="durum">
+      <i class="nokta" id="gpsNoktasi"></i>
+      <span id="gpsMetni">GPS bekleniyor…</span>
+    </div>
+
+    <div class="olcumler">
+      <div class="olcum"><span>Enlem</span><strong id="oLat">—</strong></div>
+      <div class="olcum"><span>Boylam</span><strong id="oLon">—</strong></div>
+      <div class="olcum"><span>Hız (SOG)</span><strong id="oSog">—</strong></div>
+      <div class="olcum"><span>Yön (COG)</span><strong id="oCog">—</strong></div>
+    </div>
+
+    <div style="margin-top: 16px">
+      <button type="button" class="durdur" id="durdurDugmesi">YAYINI DURDUR</button>
+    </div>
+  </div>
+
+  <p class="uyari" id="guvenliBaglamUyarisi">
+    <strong>Not:</strong> Tarayıcı GPS'i yalnızca <code>https</code> adreste
+    ya da <code>localhost</code>'ta çalışır. Telefondan bağlanıyorsan
+    cloudflared/ngrok tünelinin verdiği <code>https://…</code> adresini kullan.
+  </p>
+
+<script>
+'use strict';
+
+const AYARLAR = {
+  GONDERIM_ARALIGI_MS: 1500,   // ~1-2 sn'de bir tek-tekneli pozisyon mesajı
+  YENIDEN_BAGLAN_MS: 2000,
+  AZAMI_BAGLANMA_DENEMESI: 3,  // hiç açılamadıysa token hatalı demektir
+  KNOT_BOLEN: 0.514444,        // 1 knot = 0.514444 m/s
+  GPS_ZAMAN_ASIMI_MS: 15000,
+};
+
+// İzleme ekranıyla (app.js) aynı mantık: sayfa https ise wss, değilse ws
+function wsAdresi() {
+  if (!location.protocol.startsWith('http')) return 'ws://localhost:3000/canli';
+  return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/canli`;
+}
+
+const $ = (id) => document.getElementById(id);
+
+// Form değerleri yalnızca bellekte tutulur — localStorage KULLANILMIYOR
+let ayar = null;
+let ws = null;
+let gonderimZamanlayici = null;
+let izlemeKimligi = null;
+let yenidenBaglanZamanlayici = null;
+let baglanmaDenemesi = 0;
+let acilmisti = false;
+let uyanikKilit = null;
+
+let sonKonum = null;
+let sonCog = 0; // heading dururken null gelir; son bilineni koruyoruz
+
+function baglantiDurumu(metin, sinif) {
+  $('baglantiMetni').textContent = metin;
+  $('baglantiNoktasi').className = `nokta ${sinif || ''}`;
+}
+function gpsDurumu(metin, sinif) {
+  $('gpsMetni').textContent = metin;
+  $('gpsNoktasi').className = `nokta ${sinif || ''}`;
+}
+
+// --- Ekranı uyanık tut (seyir modu) ---------------------------------------
+async function uyanikTut() {
+  if (!('wakeLock' in navigator) || uyanikKilit) return;
+  try {
+    uyanikKilit = await navigator.wakeLock.request('screen');
+    uyanikKilit.addEventListener('release', () => { uyanikKilit = null; });
+  } catch {
+    // Pil tasarrufu modunda reddedilebilir; yayın yine de sürer
+  }
+}
+// Sekme arka plana alınınca kilit kendiliğinden düşer, geri gelince yeniden iste
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && ayar) uyanikTut();
+});
+
+// --- WebSocket -------------------------------------------------------------
+function baglan() {
+  const sorgu = new URLSearchParams({ rol: 'simulator', token: ayar.token });
+
+  acilmisti = false;
+  baglantiDurumu('Bağlanıyor…', 'bekliyor');
+  ws = new WebSocket(`${wsAdresi()}?${sorgu}`);
+
+  ws.addEventListener('open', () => {
+    acilmisti = true;
+    baglanmaDenemesi = 0;
+    baglantiDurumu('Bağlandı — yayında', 'canli');
+  });
+
+  ws.addEventListener('close', () => {
+    // Tarayıcı WS API'si el sıkışmadaki HTTP kodunu (401/403) GÖSTERMEZ.
+    // Hiç açılmadan kapandıysa yetki sorunu olduğunu buradan çıkarıyoruz.
+    if (!acilmisti && ++baglanmaDenemesi >= AYARLAR.AZAMI_BAGLANMA_DENEMESI) {
+      baglantiDurumu('Reddedildi — token hatalı', 'hata');
+      durdur(false);
+      return;
+    }
+    if (!ayar) return; // kullanıcı durdurdu
+    baglantiDurumu('Bağlantı koptu, yeniden denenecek…', 'bekliyor');
+    yenidenBaglanZamanlayici = setTimeout(baglan, AYARLAR.YENIDEN_BAGLAN_MS);
+  });
+
+  ws.addEventListener('error', () => {
+    if (!acilmisti) baglantiDurumu('Bağlanılamadı', 'hata');
+  });
+}
+
+// --- GPS -------------------------------------------------------------------
+function konumBasarili(konum) {
+  const k = konum.coords;
+
+  // speed m/s → knot. Telefon dururken null gelir → 0 varsay.
+  const sog = k.speed === null || Number.isNaN(k.speed)
+    ? 0
+    : Number((k.speed / AYARLAR.KNOT_BOLEN).toFixed(1));
+
+  // heading dururken null gelir → son bilinen yönü koru
+  if (k.heading !== null && !Number.isNaN(k.heading)) sonCog = Math.round(k.heading);
+
+  sonKonum = {
+    tekneId: ayar.tekneId,
+    lat: Number(k.latitude.toFixed(6)),
+    lon: Number(k.longitude.toFixed(6)),
+    cog: sonCog,
+    sog,
+    ts: Math.floor(konum.timestamp / 1000),
+  };
+
+  gpsDurumu(`GPS alınıyor (±${Math.round(k.accuracy)} m)`, 'canli');
+  $('oLat').textContent = sonKonum.lat.toFixed(6);
+  $('oLon').textContent = sonKonum.lon.toFixed(6);
+  $('oSog').textContent = `${sonKonum.sog.toFixed(1)} kn`;
+  $('oCog').textContent = `${sonKonum.cog}°`;
+}
+
+function konumHatasi(hata) {
+  const mesajlar = {
+    1: 'Konum izni verilmedi',
+    2: 'Konum alınamıyor (sinyal yok)',
+    3: 'Konum zaman aşımına uğradı',
+  };
+  gpsDurumu(mesajlar[hata.code] || `GPS hatası: ${hata.message}`, 'hata');
+}
+
+// --- Gönderim --------------------------------------------------------------
+// Zamanlayıcı GPS olaylarından bağımsız: düzenli aralıkla SON bilinen konumu
+// yollar. GPS olayları düzensiz aralıklarla gelir, akış düzenli olmalı.
+function tikGonder() {
+  if (!sonKonum || !ws || ws.readyState !== WebSocket.OPEN) return;
+  ws.send(JSON.stringify({
+    type: 'pozisyonlar',
+    ts: Math.floor(Date.now() / 1000),
+    tekneler: [sonKonum],
+  }));
+}
+
+// --- Başlat / durdur -------------------------------------------------------
+function baslat(olay) {
+  olay.preventDefault();
+
+  ayar = {
+    tekneId: $('tekneId').value.trim(),
+    token: $('token').value.trim(),
+  };
+  if (!ayar.tekneId || !ayar.token) { ayar = null; return; }
+
+  if (!navigator.geolocation) {
+    alert('Bu tarayıcı konum servisini desteklemiyor.');
+    ayar = null;
+    return;
+  }
+
+  $('form').classList.add('gizli');
+  $('durumKarti').classList.remove('gizli');
+  $('guvenliBaglamUyarisi').classList.add('gizli');
+  gpsDurumu('GPS bekleniyor…', 'bekliyor');
+
+  baglanmaDenemesi = 0;
+  baglan();
+  uyanikTut();
+
+  izlemeKimligi = navigator.geolocation.watchPosition(konumBasarili, konumHatasi, {
+    enableHighAccuracy: true,
+    maximumAge: 0,
+    timeout: AYARLAR.GPS_ZAMAN_ASIMI_MS,
+  });
+  gonderimZamanlayici = setInterval(tikGonder, AYARLAR.GONDERIM_ARALIGI_MS);
+}
+
+function durdur(formaDon = true) {
+  ayar = null;
+  clearTimeout(yenidenBaglanZamanlayici);
+  clearInterval(gonderimZamanlayici);
+  if (izlemeKimligi !== null) navigator.geolocation.clearWatch(izlemeKimligi);
+  izlemeKimligi = null;
+  if (ws) { ws.close(); ws = null; }
+  if (uyanikKilit) { uyanikKilit.release(); uyanikKilit = null; }
+
+  if (formaDon) {
+    $('form').classList.remove('gizli');
+    $('durumKarti').classList.add('gizli');
+    $('guvenliBaglamUyarisi').classList.remove('gizli');
+  }
+}
+
+$('form').addEventListener('submit', baslat);
+$('durdurDugmesi').addEventListener('click', () => durdur(true));
+
+// Güvenli olmayan bağlamda (http + localhost değil) GPS hiç çalışmaz
+if (!window.isSecureContext) {
+  $('guvenliBaglamUyarisi').innerHTML =
+    '<strong>Uyarı:</strong> Bu sayfa güvenli bağlamda değil, tarayıcı GPS\'i ' +
+    'vermeyecek. cloudflared/ngrok tünelinin <code>https://…</code> adresini kullan.';
+}
+</script>
+</body>
+</html>
