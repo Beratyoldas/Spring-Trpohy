@@ -76,6 +76,14 @@ function konumHesapla(durum, simdiMs, aralikMs) {
   return { lat: nokta.lat, lon: nokta.lon, cog: b.cog, sog: b.sog };
 }
 
+// Tekneden sinirMs'tir haber yok mu? Bir mesajda bulunmamak sessizlik DEĞİLDİR:
+// her telefon yalnız kendi teknesini yollar. baglantiMs = izleyicinin son
+// bağlanma anı; bizim kopuk olduğumuz süre teknenin hanesine yazılmasın diye
+// sessizlik en erken o andan sayılır.
+function sessizMi(durum, simdiMs, baglantiMs, sinirMs) {
+  return simdiMs - Math.max(durum.hedefMs, baglantiMs) > sinirMs;
+}
+
 const Interp = {
   INTERP_AYARLAR,
   normalizeAci,
@@ -84,6 +92,7 @@ const Interp = {
   ileriGit,
   yeniOrnek,
   konumHesapla,
+  sessizMi,
 };
 
 // Node (duman testi) için dışa aktarım; tarayıcıda `module` yoktur, atlanır

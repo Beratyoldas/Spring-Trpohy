@@ -18,6 +18,7 @@ const AYARLAR = {
   YENIDEN_BAGLAN_MS: 2000,
   START_HATTI_YARIM_M: 125, // start hattının ALT şamandıradan her iki yana uzunluğu
   VERI_ARALIGI_MS: 2000, // sim/gerçek kaynak pozisyonları bu aralıkla yollar
+  SESSIZ_TEKNE_MS: 30000, // bu kadar süre haber gelmeyen tekne haritadan düşer
   IZ_SURESI_MS: 60000, // iz çizgisi bu kadar geçmişi gösterir
   IZ_ORNEK_MS: 1000, // ize en fazla bu sıklıkta nokta eklenir
   IZ_CIZIM_MS: 100, // iz kaynağı bu sıklıkta yeniden çizilir (her kare pahalı)
@@ -76,6 +77,9 @@ let sonRuzgar = null; // kontra hesabı için son bilinen rüzgar
 // tekneId → interpolasyon durumu (interp.js). Çizim rAF döngüsünde yapılır;
 // harita hazır olmadan gelen pozisyonlar da burada birikir.
 const tekneDurumlari = new Map();
+
+// Son WS bağlantısının açıldığı an; null = şu an kopuk (sessizlik sayılmaz)
+let baglantiMs = null;
 
 // tekneId → iz noktaları [{lon, lat, tMs}] (çizilen konumdan ~1 sn'de bir örnek)
 const izler = new Map();
@@ -311,29 +315,38 @@ function parkurCiz(mesaj) {
 // Çizim mesajda DEĞİL, aşağıdaki rAF döngüsünde her karede yapılır. ---
 function pozisyonlarIsle(mesaj) {
   const simdi = performance.now();
-  const gelenIdler = new Set();
   for (const t of mesaj.tekneler) {
-    gelenIdler.add(t.tekneId);
     const ornek = { lat: t.lat, lon: t.lon, cog: t.cog, sog: t.sog };
     tekneDurumlari.set(
       t.tekneId,
       Interp.yeniOrnek(tekneDurumlari.get(t.tekneId), ornek, simdi, AYARLAR.VERI_ARALIGI_MS),
     );
   }
-  // Artık gelmeyen tekneler haritada hayalet kalmasın (izleriyle birlikte)
-  for (const id of tekneDurumlari.keys()) {
-    if (!gelenIdler.has(id)) {
+}
+
+// Uzun süre susan tekneler hayalet kalmasın (izleriyle birlikte düşer).
+// Mesajda bulunmayan tekne SİLİNMEZ: mesaj filonun yalnız bir kısmını taşıyabilir.
+// Silinen olduysa true döner.
+function sessizTekneleriSil(simdi) {
+  if (baglantiMs === null) return false;
+  let silindi = false;
+  for (const [id, durum] of tekneDurumlari) {
+    if (Interp.sessizMi(durum, simdi, baglantiMs, AYARLAR.SESSIZ_TEKNE_MS)) {
       tekneDurumlari.delete(id);
       izler.delete(id);
+      silindi = true;
     }
   }
+  return silindi;
 }
 
 // rAF döngüsü: her karede tüm teknelerin o anki interpolasyonlu konumu çizilir.
 // Tek kaynak + setData = 40 tekne için nesne yaratmadan akıcı güncelleme.
 function kareCiz() {
-  if (haritaHazir && tekneDurumlari.size > 0) {
-    const simdi = performance.now();
+  const simdi = performance.now();
+  const silindi = sessizTekneleriSil(simdi);
+  // Son tekne de düştüyse haritayı boşaltmak için bir kare daha çizilir
+  if (haritaHazir && (tekneDurumlari.size > 0 || silindi)) {
     const tekneOzellikleri = [];
 
     for (const [tekneId, durum] of tekneDurumlari) {
@@ -410,7 +423,10 @@ function baglan() {
   rozetAyarla('bekliyor');
   const ws = new WebSocket(AYARLAR.WS_ADRES);
 
-  ws.addEventListener('open', () => rozetAyarla('canli'));
+  ws.addEventListener('open', () => {
+    baglantiMs = performance.now();
+    rozetAyarla('canli');
+  });
 
   ws.addEventListener('message', (olay) => {
     let mesaj;
@@ -425,6 +441,7 @@ function baglan() {
 
   // Başarısız bağlantı denemesi de 'close' üretir → tek yeniden-deneme noktası
   ws.addEventListener('close', () => {
+    baglantiMs = null;
     rozetAyarla('bekliyor');
     setTimeout(baglan, AYARLAR.YENIDEN_BAGLAN_MS);
   });

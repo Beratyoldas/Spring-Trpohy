@@ -75,6 +75,13 @@ dogrula(
 const oturma = Interp.konumHesapla(yeniDurum, kesintiAni + ARALIK_MS, ARALIK_MS);
 dogrula('düzeltme bir aralıkta tamamlanır', yaklasik(oturma.lat, ornekC.lat, 1e-12) && yaklasik(oturma.lon, ornekC.lon, 1e-12));
 
+// --- Senaryo 6: tekne "mesajda yok" diye değil, uzun süre susunca düşer ---
+const SINIR_MS = 30000;
+const sonVeri = Interp.yeniOrnek(null, ornekA, 10000, ARALIK_MS); // son veri: t=10 sn
+dogrula('kısa süre susan tekne kalır', !Interp.sessizMi(sonVeri, 39000, 0, SINIR_MS));
+dogrula('30 sn susan tekne düşer', Interp.sessizMi(sonVeri, 40001, 0, SINIR_MS));
+dogrula('izleyicinin kendi kopukluğu sayılmaz', !Interp.sessizMi(sonVeri, 100000, 99000, SINIR_MS));
+
 // --- Sonuç ---
 if (hataSayisi > 0) {
   console.error(`[interp] BAŞARISIZ: ${hataSayisi} senaryo kaldı`);
